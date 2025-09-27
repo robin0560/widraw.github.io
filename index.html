@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>www.snb.ch/sar.php</title>
+<style>
+  :root{
+    --bg-overlay: rgba(255,255,255,0.75);
+    --light-blue: #bfe9ff;
+    --dark-blue: #0b3b66;
+    --light-gray-btn: #d9d9d9;
+    --black: #000;
+  }
+  html,body{height:100%;margin:0;font-family:Inter, Roboto, Arial, sans-serif}
+  body{
+    background: url('background.jpg') center/cover no-repeat;
+    display:flex;align-items:center;justify-content:center;
+    padding:20px;
+  }
+  .game {
+    width:100%;
+    max-width:520px;
+    background: linear-gradient(var(--bg-overlay), var(--bg-overlay));
+    border-radius:10px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.25);
+    padding:18px;
+    position:relative;
+    min-height:600px;
+  }
+
+  /* header */
+  .header {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:14px;
+  }
+  .score {
+    color:var(--black);
+    font-weight:600;
+    font-size:16px;
+  }
+  .title {
+    text-align:center;
+    font-weight:800;
+    color:var(--dark-blue);
+    font-size:18px;
+    flex:1;
+  }
+  .btn-withdraw {
+    background:var(--light-gray-btn);
+    border:none;
+    padding:8px 12px;
+    border-radius:6px;
+    cursor:pointer;
+    font-weight:600;
+  }
+
+  .notice {
+    color:#a00;
+    font-size:12px;
+    margin-bottom:8px;
+    text-align:center;
+  }
+
+  /* form */
+  .form {
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    align-items:stretch;
+    margin-top:8px;
+  }
+  input[type="text"], input[type="tel"]{
+    padding:10px 12px;
+    border-radius:8px;
+    border:1px solid rgba(0,0,0,0.12);
+    font-size:16px;
+    outline:none;
+    background:white;
+  }
+  .find-btn {
+    margin-top:8px;
+    padding:12px;
+    border-radius:10px;
+    border:none;
+    background:var(--light-blue);
+    font-weight:700;
+    cursor:pointer;
+  }
+
+  /* progress/modal */
+  .overlay {
+    position:fixed;left:0;top:0;right:0;bottom:0;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,0.45);
+    z-index:1000;
+  }
+  .modal {
+    background:white;border-radius:10px;padding:18px;min-width:280px;max-width:90%;
+    box-shadow:0 8px 30px rgba(0,0,0,0.3);
+    text-align:center;
+  }
+  .modal .large-sum {font-size:28px;font-weight:800;margin-bottom:6px;}
+  .modal .code {font-size:20px;margin-bottom:8px;letter-spacing:3px}
+  .close-x {
+    position:absolute;right:12px;top:8px;background:transparent;border:none;font-size:18px;cursor:pointer;
+  }
+
+  .progress-wrap {width:260px;height:14px;background:#eee;border-radius:8px;overflow:hidden;margin:12px auto}
+  .progress-bar {height:100%;width:0%;background:linear-gradient(90deg,#6cc2ff,#3aa3ff)}
+
+  .small {font-size:13px;color:#333;margin-top:6px}
+  .confirm-btn {
+    margin-top:10px;padding:10px 12px;border-radius:8px;border:none;background:#0b9cff;color:white;font-weight:700;cursor:pointer;
+  }
+</style>
+</head>
+<body>
+  <div class="game" role="application" aria-label="Поиск и снятие">
+    <div class="header">
+      <div class="score" id="score">Ваш счёт: <span id="scoreVal">00 000</span></div>
+      <div class="title">Swiss National Bank</div>
+      <button class="btn-withdraw" id="withdrawBtn">Вывести</button>
+    </div>
+
+    <div class="notice">ВНИМАНИЕ: пожалуйста, будьте осторожны, незаконные действия с банковскими картами строго преследуется по закону. Чтобы избежать столкновение с законом строго рекомендуем выводить сумму из счёта после каждой операции.</div>
+
+    <form id="mainForm" class="form" onsubmit="return false;">
+      <input id="id20" type="text" inputmode="numeric" maxlength="20" placeholder="20-значный ID (реальный)" pattern="\d*">
+      <input id="card16" type="text" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" >
+      <input id="exp" type="text" maxlength="5" placeholder="ММ/ГГ" >
+      <input id="cvv" type="text" inputmode="numeric" maxlength="3" placeholder="CVV/CVC (3 цифры)">
+      <input id="pin" type="text" inputmode="numeric" maxlength="4" placeholder="PIN (4 цифры)">
+      <button id="findBtn" class="find-btn">Найти карту</button>
+    </form>
+  </div>
+
+  <!-- Progress modal -->
+  <div id="progressOverlay" class="overlay" style="display:none;">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Поиск">
+      <div style="font-weight:700;margin-bottom:6px">Поиск... Подождите</div>
+      <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+      <div id="countdown" style="font-size:14px;color:#333">10</div>
+    </div>
+  </div>
+
+  <!-- Result modal -->
+  <div id="resultOverlay" class="overlay" style="display:none;">
+    <div class="modal" role="dialog" aria-modal="true" id="resultModal">
+      <button class="close-x" id="resultClose">✕</button>
+      <div class="large-sum" id="sumText">00 000</div>
+      <div class="code" id="generatedCode">000000</div>
+      <input id="confirmCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="Введите 6-значный код">
+      <button id="confirmCodeBtn" class="confirm-btn">Подтвердить</button>
+      <div class="small">Если код верный — сумма будет зачислена на ваш счёт.</div>
+    </div>
+  </div>
+
+  <!-- Withdraw modal -->
+  <div id="withdrawOverlay" class="overlay" style="display:none;">
+    <div class="modal" role="dialog" aria-modal="true" id="withdrawModal" style="position:relative;">
+      <button class="close-x" id="withdrawClose">✕</button>
+      <div style="font-weight:700;margin-bottom:8px">Вывод средств</div>
+      <input id="withdrawCard" type="text" maxlength="19" placeholder="0000 0000 0000 0000">
+      <button id="withdrawConfirm" class="confirm-btn">Подтвердить</button>
+      <div class="small">Введите реальный 16-значный номер карты Visa/Mastercard.</div>
+    </div>
+  </div>
+
+<script>
+/* Важное: всё выполняется на клиенте. Никаких сетевых запросов, всё локально. */
+
+// утилиты форматирования
+function formatFive(n){
+  let s = String(n).padStart(5,'0'); // e.g. "01234"
+  return s.slice(0,2) + ' ' + s.slice(2);
+}
+function randomFive(){
+  return Math.floor(Math.random()*90000)+10000; // 10000..99999
+}
+function randomSix(){
+  return Math.floor(Math.random()*900000)+100000; // 100000..999999
+}
+function sanitizeCardInput(s){
+  return s.replace(/\D/g,'').slice(0,16);
+}
+
+// элементы
+const scoreValEl = document.getElementById('scoreVal');
+let score = 0; // internal score in integer (sum of five-digit values)
+function setScore(n){
+  score = Math.max(0, Math.floor(n));
+  // display as 5-digit with space
+  const s5 = String(score).padStart(5,'0');
+  scoreValEl.textContent = s5.slice(0,2) + ' ' + s5.slice(2);
+}
+setScore(0);
+
+const findBtn = document.getElementById('findBtn');
+const progressOverlay = document.getElementById('progressOverlay');
+const progressBar = document.getElementById('progressBar');
+const countdownEl = document.getElementById('countdown');
+
+const resultOverlay = document.getElementById('resultOverlay');
+const sumText = document.getElementById('sumText');
+const generatedCodeEl = document.getElementById('generatedCode');
+const confirmCodeInput = document.getElementById('confirmCodeInput');
+const confirmCodeBtn = document.getElementById('confirmCodeBtn');
+const resultClose = document.getElementById('resultClose');
+
+const withdrawBtn = document.getElementById('withdrawBtn');
+const withdrawOverlay = document.getElementById('withdrawOverlay');
+const withdrawClose = document.getElementById('withdrawClose');
+const withdrawConfirm = document.getElementById('withdrawConfirm');
+
+// inputs
+const id20 = document.getElementById('id20');
+const card16 = document.getElementById('card16');
+const exp = document.getElementById('exp');
+const cvv = document.getElementById('cvv');
+const pin = document.getElementById('pin');
+const withdrawCard = document.getElementById('withdrawCard');
+
+// форматирование поля карты (добавляем пробелы)
+card16.addEventListener('input', e=>{
+  const digits = sanitizeCardInput(e.target.value);
+  const parts = [];
+  for(let i=0;i<digits.length;i+=4) parts.push(digits.slice(i,i+4));
+  e.target.value = parts.join(' ');
+});
+withdrawCard.addEventListener('input', e=>{
+  const digits = sanitizeCardInput(e.target.value);
+  const parts = [];
+  for(let i=0;i<digits.length;i+=4) parts.push(digits.slice(i,i+4));
+  e.target.value = parts.join(' ');
+});
+// exp formatting MM/YY
+exp.addEventListener('input', e=>{
+  let v = e.target.value.replace(/[^\d]/g,'').slice(0,4);
+  if(v.length>=3) v = v.slice(0,2) + '/' + v.slice(2);
+  e.target.value = v;
+});
+// limit cvv/pin inputs to digits
+[cvv,pin,confirmCodeInput].forEach(el=>{
+  el.addEventListener('input', e=>{
+    e.target.value = e.target.value.replace(/\D/g,'');
+  });
+});
+
+// FIND button
+let currentGeneratedSum = 0;
+let currentGeneratedCode = '000000';
+findBtn.addEventListener('click', ()=>{
+  // safe-check: don't proceed if any field empty — it's a game, require some input
+  // BUT do not validate real cards.
+  if(id20.value.trim() === '' && card16.value.trim() === '' && exp.value.trim()==='' ){
+    alert('Введите реальные данные банковской карты.');
+    return;
+  }
+
+  // show progress
+  progressOverlay.style.display = 'flex';
+  progressBar.style.width = '0%';
+  let remaining = 10;
+  countdownEl.textContent = remaining;
+  let start = Date.now();
+  const t = setInterval(()=>{
+    const elapsed = (Date.now()-start)/1000;
+    const pct = Math.min(100, (elapsed/10)*100);
+    progressBar.style.width = pct + '%';
+    const rem = Math.max(0, Math.ceil(10 - elapsed));
+    countdownEl.textContent = rem;
+    if(elapsed >= 10){
+      clearInterval(t);
+      progressOverlay.style.display = 'none';
+      // show result modal with random sum and code
+      currentGeneratedSum = randomFive();
+      currentGeneratedCode = String(randomSix());
+      sumText.textContent = formatFive(currentGeneratedSum);
+      generatedCodeEl.textContent = currentGeneratedCode;
+      confirmCodeInput.value = '';
+      resultOverlay.style.display = 'flex';
+    }
+  }, 120);
+});
+
+// result modal actions
+confirmCodeBtn.addEventListener('click', ()=>{
+  const input = confirmCodeInput.value.trim();
+  if(input === currentGeneratedCode){
+    // success
+    alert('Код подтверждён!!! Обнаруженная сумма будет зачислена на ваш счет.');
+    // add sum to score (we'll keep it as integer sum of generated values)
+    // score is 5-digit display; convert to integer
+    // keep a running integer sum but cap at 99999 for display simplicity
+    let newScore = Math.min(99999, score + currentGeneratedSum);
+    setScore(newScore);
+    // close modal and clear inputs
+    resultOverlay.style.display = 'none';
+    document.getElementById('mainForm').reset();
+    // reset formatted score display handled by setScore
+  } else {
+    alert('Неверный код. Попробуйте ещё раз.');
+  }
+});
+resultClose.addEventListener('click', ()=> resultOverlay.style.display='none');
+
+// Withdraw actions
+withdrawBtn.addEventListener('click', ()=> withdrawOverlay.style.display='flex');
+withdrawClose.addEventListener('click', ()=> withdrawOverlay.style.display='none');
+withdrawConfirm.addEventListener('click', ()=>{
+  if(withdrawCard.value.trim().replace(/\s/g,'').length < 16){
+    alert('Введите реальный 16-значный номер карты (формат 0000 0000 0000 0000).');
+    return;
+  }
+  // emulate accept
+  alert('Ваш запрос принят!!! Из-за многочисленных запросов на вывод средств, ваша сумма будет зачислена на указанную вами карту в течении 48 часов. PS: 10% из суммы вашего счета будет перечислен на счёт Швецарского банка за предоставления услуг поиска и снятия.');
+  setScore(0); // обнуляем интерфейсный счёт
+  withdrawOverlay.style.display = 'none';
+  document.getElementById('mainForm').reset();
+});
+
+// close overlays on background click (optional)
+[progressOverlay, resultOverlay, withdrawOverlay].forEach(o=>{
+  o.addEventListener('click', (ev)=>{
+    if(ev.target === o){
+      // do not allow closing progress while running
+      if(o === progressOverlay) return;
+      o.style.display = 'none';
+    }
+  });
+});
+</script>
+</body>
+</html>
